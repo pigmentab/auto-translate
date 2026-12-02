@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.6] - 2026-12-02
+
+### Fixes
+
+- Nested docs: publishing a parent page in the default locale now syncs the other locales of the
+  parent too. Before, only the default locale was saved, with no error and no log line.
+  The locale sync passes the caller's `req` to `payload.update`, and Payload wrote the target locale
+  and `skipAutoTranslate` into it. Nested-docs `resaveChildren` saves the children with the parent's
+  `req`, so the parent then skipped its own sync. The plugin now restores `req.locale`,
+  `req.fallbackLocale` and `req.context` after each update.
+- Arrays: keep the row `id` of non-localized arrays and blocks on target-locale writes.
+  Before, the plugin removed every row `id`, so Payload deleted and re-inserted the rows of
+  non-localized arrays (for example the fields of a form), and the translations of the other locales
+  were lost. The plugin now removes the `id` only for rows of localized arrays and blocks, or rows
+  inside a localized parent, where a reused `id` causes a Postgres 23505 error.
+
+---
+
 ## [1.6.5] - 2026-11-20
 
 ### Fixes
