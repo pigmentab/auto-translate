@@ -277,6 +277,17 @@ export const autoTranslate =
           // Get secondary locales (all locales except default)
           const secondaryLocales = allLocales.filter((locale) => locale !== defaultLocale)
 
+          // `payload.update({ req, locale, context })` writes the locale and context into our
+          // `req` (Payload `createLocalReq`). Restore them after each update. Otherwise the
+          // caller sees the last target locale and `skipAutoTranslate`. Example: nested-docs
+          // `resaveChildren` saves the children with the parent's `req`, and then the parent
+          // skips its own locale sync.
+          const originalReqState = {
+            context: req.context,
+            fallbackLocale: req.fallbackLocale,
+            locale: req.locale,
+          }
+
           // Translate to each secondary locale
           for (const targetLocale of secondaryLocales) {
             try {
@@ -391,18 +402,23 @@ export const autoTranslate =
                 delete updateData[nestedDocsFieldSlugs.breadcrumbsSlug]
               }
 
-              // Update the document in the target locale
-              await req.payload.update({
-                id: doc.id,
-                collection: collectionSlug,
-                data: updateData,
-                locale: targetLocale,
-                // Prevent infinite loop - don't trigger hooks
-                context: {
-                  skipAutoTranslate: true,
-                },
-                req,
-              })
+              // Update the document in the target locale. Keep `req` so that the write
+              // stays in the same transaction.
+              try {
+                await req.payload.update({
+                  id: doc.id,
+                  collection: collectionSlug,
+                  data: updateData,
+                  locale: targetLocale,
+                  // Prevent infinite loop - don't trigger hooks
+                  context: {
+                    skipAutoTranslate: true,
+                  },
+                  req,
+                })
+              } finally {
+                Object.assign(req, originalReqState)
+              }
 
               if (pluginOptions.debugging) {
                 req.payload.logger.info(
