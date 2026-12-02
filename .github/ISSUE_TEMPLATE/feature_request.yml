@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a new feature or a change to the Auto-Translate plugin.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Describe the problem that the feature solves. Tell us who has the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how the feature works. Include config examples if you can.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Describe the workarounds or other solutions that you tried.

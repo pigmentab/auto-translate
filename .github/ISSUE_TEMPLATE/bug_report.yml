@@ -1,0 +1,87 @@
+name: Bug report
+description: Report a problem with the Auto-Translate plugin.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Fill in all the fields that you can.
+        Remove API keys, secrets and customer data from all logs and configs.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens
+      description: Describe the problem. Include error messages exactly as they appear.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expect
+      description: Describe the correct result.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest set of steps that shows the problem.
+      placeholder: |
+        1. Publish a page in the default locale.
+        2. Open the page in a different locale.
+        3. Look at the title.
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      placeholder: 1.6.5
+    validations:
+      required: true
+
+  - type: input
+    id: payload-version
+    attributes:
+      label: Payload version
+      placeholder: 3.90.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database adapter
+      options:
+        - Postgres (@payloadcms/db-postgres)
+        - MongoDB (@payloadcms/db-mongodb)
+        - Other
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: plugins
+    attributes:
+      label: Other plugins
+      description: Select the plugins that the collection uses.
+      options:
+        - label: '@payloadcms/plugin-nested-docs'
+        - label: Drafts or autosave on the collection
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Plugin and localization config
+      description: Paste the `autoTranslate({...})` options and the `localization` config.
+      render: ts
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: 'Set `debugging: true` in the plugin options, reproduce the problem and paste the `[Auto-Translate]` log lines.'
+      render: shell
