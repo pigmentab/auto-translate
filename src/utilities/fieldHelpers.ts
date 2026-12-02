@@ -195,3 +195,79 @@ function deletePath(obj: any, path: string): void {
 
   delete current[parts[parts.length - 1]]
 }
+
+/**
+ * Strips `id` from rows of localized `array`/`blocks` fields (directly localized
+ * or nested in a localized ancestor), schema-aware and non-mutating.
+ *
+ * Localized array tables share a PRIMARY KEY on `id` across locales, so reusing
+ * source-locale row IDs on a target-locale update raises Postgres 23505. Rows of
+ * non-localized arrays/blocks keep their `id`: dropping it makes Payload delete
+ * and re-insert the rows, orphaning the other locales' localized values.
+ */
+export function stripLocalizedArrayItemIds<T extends Record<string, any>>(
+  data: T,
+  fields: Field[] | undefined,
+  inheritedLocalized = false,
+): T {
+  if (!data || typeof data !== 'object' || !Array.isArray(fields)) {
+    return data
+  }
+
+  let result: Record<string, any> = { ...data }
+
+  for (const field of fields as any[]) {
+    const name = typeof field?.name === 'string' ? field.name : undefined
+    const isLocalized = inheritedLocalized || field?.localized === true
+
+    switch (field?.type) {
+      case 'array':
+      case 'blocks':
+        if (name && Array.isArray(result[name])) {
+          result[name] = result[name].map((item: any) => {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+              return item
+            }
+            const childFields =
+              field.type === 'array'
+                ? field.fields
+                : (Array.isArray(field.blocks) ? field.blocks : []).find(
+                    (b: any) => b?.slug === item.blockType,
+                  )?.fields
+            const { id: _id, ...rest } = item
+            return stripLocalizedArrayItemIds(isLocalized ? rest : item, childFields, isLocalized)
+          })
+        }
+        break
+
+      case 'collapsible':
+      case 'row':
+        result = stripLocalizedArrayItemIds(result, field.fields, inheritedLocalized)
+        break
+
+      case 'group':
+        if (name && result[name]) {
+          result[name] = stripLocalizedArrayItemIds(result[name], field.fields, isLocalized)
+        }
+        break
+
+      case 'tabs':
+        for (const tab of Array.isArray(field.tabs) ? field.tabs : []) {
+          if (typeof tab?.name === 'string') {
+            if (result[tab.name]) {
+              result[tab.name] = stripLocalizedArrayItemIds(
+                result[tab.name],
+                tab.fields,
+                inheritedLocalized || tab.localized === true,
+              )
+            }
+          } else {
+            result = stripLocalizedArrayItemIds(result, tab.fields, inheritedLocalized)
+          }
+        }
+        break
+    }
+  }
+
+  return result as T
+}

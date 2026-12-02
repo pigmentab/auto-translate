@@ -1,10 +1,11 @@
-import type { Config } from 'payload'
+import type { Config, Field } from 'payload'
 
 import type { AutoTranslateConfig } from './types/index.js'
 
 import { getTranslationExclusionsCollection } from './collections/translationExclusions.js'
 import { getTranslationSettingsGlobal } from './globals/translationSettings.js'
 import { TranslationService } from './services/translationService.js'
+import { stripLocalizedArrayItemIds } from './utilities/fieldHelpers.js'
 import { injectTranslationControls } from './utilities/injectTranslationControls.js'
 
 export { getTranslationExclusionsCollection } from './collections/translationExclusions.js'
@@ -32,42 +33,6 @@ function stripSystemFields(data: Record<string, unknown>): Record<string, unknow
     }
   }
   return result
-}
-
-/**
- * Strips `id` from objects that are direct elements of arrays, recursively
- * through the data tree.  This prevents Postgres unique-constraint violations
- * when inserting locale-specific rows into array tables (e.g. posts_content)
- * that share a single PRIMARY KEY on `id` across all locales.
- *
- * Relationship objects (plain objects that are NOT direct array items) keep
- * their `id` so that Payload can still resolve them correctly.
- */
-function stripArrayItemIds(data: unknown): unknown {
-  if (Array.isArray(data)) {
-    return data.map((item) => {
-      if (item && typeof item === 'object' && !Array.isArray(item)) {
-        // Direct array item — strip its Payload-internal `id`
-        const { id: _id, ...rest } = item as Record<string, unknown>
-        const processed: Record<string, unknown> = {}
-        for (const [key, value] of Object.entries(rest)) {
-          processed[key] = stripArrayItemIds(value)
-        }
-        return processed
-      }
-      return stripArrayItemIds(item)
-    })
-  }
-
-  if (data && typeof data === 'object') {
-    const result: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-      result[key] = stripArrayItemIds(value)
-    }
-    return result
-  }
-
-  return data
 }
 
 export const autoTranslate =
@@ -407,11 +372,15 @@ export const autoTranslate =
               // MongoDB is lenient with extra fields; Postgres/drizzle raises
               // ValidationError: The following field is invalid: id
               //
-              // Also strip `id` from nested array items: Payload's array tables
-              // (e.g. posts_content) have a shared PRIMARY KEY on `id` across all
-              // locales, so reusing source-locale item IDs for a target locale causes
-              // a Postgres 23505 unique-constraint violation.
-              const strippedArrayIds = stripArrayItemIds(finalData)
+              // Also strip `id` from rows of *localized* arrays/blocks: their tables
+              // share a PRIMARY KEY on `id` across locales, so reusing source-locale
+              // item IDs causes a Postgres 23505 unique-constraint violation. Rows of
+              // non-localized arrays/blocks keep their `id` so the existing rows (and
+              // the other locales' values attached to them) are updated in place.
+              const strippedArrayIds = stripLocalizedArrayItemIds(
+                finalData,
+                (req.payload.collections[collectionSlug]?.config.fields ?? []) as Field[],
+              )
               const updateData = stripSystemFields(strippedArrayIds as Record<string, unknown>)
 
               // Remove nested-docs-managed fields from the update payload entirely.
